@@ -386,64 +386,57 @@ export function GameScene3D() {
     let newY = localPlayer.position.y + velocity.current.y * delta;
     let newZ = localPlayer.position.z + velocity.current.z * delta;
     
-    let groundY = 0;
+    velocity.current.y -= GRAVITY * delta;
+    
+    const isFalling = velocity.current.y < 0;
+    let onPlatform = false;
     
     for (const obj of currentMap?.coverObjects || []) {
       const halfSize = { x: obj.size.x / 2, y: obj.size.y / 2, z: obj.size.z / 2 };
-      if (
-        newX > obj.position.x - halfSize.x - PLAYER_RADIUS &&
-        newX < obj.position.x + halfSize.x + PLAYER_RADIUS &&
-        newZ > obj.position.z - halfSize.z - PLAYER_RADIUS &&
-        newZ < obj.position.z + halfSize.z + PLAYER_RADIUS
-      ) {
+      
+      const inX = newX > obj.position.x - halfSize.x - PLAYER_RADIUS && newX < obj.position.x + halfSize.x + PLAYER_RADIUS;
+      const inZ = newZ > obj.position.z - halfSize.z - PLAYER_RADIUS && newZ < obj.position.z + halfSize.z + PLAYER_RADIUS;
+      
+      if (inX && inZ) {
         const platformTop = obj.position.y + halfSize.y;
-        if (platformTop > groundY) {
-          groundY = platformTop;
+        
+        if (isFalling && newY >= platformTop && newY < platformTop + 1.0) {
+          newY = platformTop + PLAYER_HEIGHT;
+          velocity.current.y = 0;
+          isGrounded.current = true;
+          onPlatform = true;
+        } else if (newY < obj.position.y + halfSize.y + PLAYER_HEIGHT && newY > obj.position.y - halfSize.y) {
+          newY = localPlayer.position.y;
+          velocity.current.y = 0;
         }
       }
     }
     
-    const minY = Math.max(groundY, height);
-    
-    if (newY < minY) {
-      if (velocity.current.y < 0) {
-        velocity.current.y = 0;
-        isGrounded.current = true;
-      }
-      newY = minY;
-    } else if (newY < height) {
+    if (!onPlatform && newY < height) {
       newY = height;
       velocity.current.y = 0;
       isGrounded.current = true;
+    } else if (!onPlatform && !isFalling && newY > height + 0.5) {
+      isGrounded.current = false;
     }
     
     const newPos: Vec3 = { x: newX, y: newY, z: newZ };
     
-    let finalPos = newPos;
-    let moved = false;
-    
     if (!checkCollisions(newPos, currentMap)) {
-      finalPos = newPos;
-      moved = true;
+      updatePlayerPosition(localPlayerId!, newPos, localPlayer.rotation);
     } else {
       const tryX: Vec3 = { x: newX, y: localPlayer.position.y, z: localPlayer.position.z };
       if (!checkCollisions(tryX, currentMap)) {
-        finalPos = tryX;
-        moved = true;
+        updatePlayerPosition(localPlayerId!, tryX, localPlayer.rotation);
       } else {
         const tryZ: Vec3 = { x: localPlayer.position.x, y: localPlayer.position.y, z: newZ };
         if (!checkCollisions(tryZ, currentMap)) {
-          finalPos = tryZ;
-          moved = true;
+          updatePlayerPosition(localPlayerId!, tryZ, localPlayer.rotation);
+        } else {
+          velocity.current.x = 0;
+          velocity.current.z = 0;
         }
       }
-    }
-    
-    if (moved) {
-      updatePlayerPosition(localPlayerId!, finalPos, localPlayer.rotation);
-    } else {
-      velocity.current.x = 0;
-      velocity.current.z = 0;
     }
     
     camera.position.set(newX, newY - 0.5, newZ);
