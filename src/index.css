@@ -1,0 +1,324 @@
+:root {
+  --primary: #ff4444;
+  --secondary: #44ff44;
+  --ui-bg: rgba(0, 0, 0, 0.6);
+  --ui-border: rgba(255, 255, 255, 0.1);
+  --health: #44ff44;
+  --health-low: #ff4444;
+}
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+html, body, #root {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+body {
+  background: #0a0a0a;
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  color: white;
+}
+
+.game-container {
+  width: 100%;
+  height: 100%;
+  position: relative;
+}
+
+canvas {
+  display: block;
+}
+
+.ui-overlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  pointer-events: none;
+}
+
+.ui-overlay > * {
+  pointer-events: auto;
+}
+
+.crosshair {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 24px;
+  height: 24px;
+}
+
+.crosshair::before,
+.crosshair::after {
+  content: '';
+  position: absolute;
+  background: white;
+}
+
+.crosshair::before {
+  width: 2px;
+  height: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.crosshair::after {
+  width: 24px;
+  height: 2px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.hud {
+  position: absolute;
+  bottom: 20px;
+  left: 20px;
+  right: 20px;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+}
+
+.health-bar {
+  background: var(--ui-bg);
+  border: 1px solid var(--ui-border);
+  border-radius: 8px;
+  padding: 12px 16px;
+  min-width: 200px;
+}
+
+.health-bar .bar {
+  height: 8px;
+  background: var(--health);
+  border-radius: 4px;
+  transition: width 0.2s, background 0.2s;
+}
+
+.health-bar .bar.low {
+  background: var(--health-low);
+}
+
+.health-bar .label {
+  font-size: 12px;
+  color: #888;
+  margin-bottom: 4px;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+}
+
+.health-bar .value {
+  font-size: 24px;
+  font-weight: bold;
+  margin-bottom: 6px;
+}
+
+.weapon-info {
+  background: var(--ui-bg);
+  border: 1px solid var(--ui-border);
+  border-radius: 8px;
+  padding: 12px 20px;
+  text-align: right;
+}
+
+.weapon-info .weapon-name {
+  font-size: 14px;
+  color: #aaa;
+  margin-bottom: 4px;
+}
+
+.weapon-info .ammo {
+  font-size: 32px;
+  font-weight: bold;
+}
+
+.weapon-info .ammo .total {
+  font-size: 16px;
+  color: #666;
+}
+
+.score-board {
+  position: absolute;
+  top: 20px;
+  right: 20px;
+  background: var(--ui-bg);
+  border: 1px solid var(--ui-border);
+  border-radius: 8px;
+  padding: 12px 16px;
+}
+
+.score-board .score {
+  font-size: 20px;
+  font-weight: bold;
+}
+
+.hit-marker {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 20px;
+  height: 20px;
+  opacity: 0;
+  transition: opacity 0.1s;
+}
+
+.hit-marker.active {
+  opacity: 1;
+}
+
+.hit-marker::before,
+.hit-marker::after {
+  content: '';
+  position: absolute;
+  background: white;
+}
+
+.hit-marker::before {
+  width: 2px;
+  height: 20px;
+  left: 50%;
+  transform: translateX(-50%) rotate(45deg);
+}
+
+.hit-marker::after {
+  width: 2px;
+  height: 20px;
+  left: 50%;
+  transform: translateX(-50%) rotate(-45deg);
+}
+
+.start-screen {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(135deg, #0a0a0a 0%, #1a1a2e 100%);
+}
+
+.start-screen h1 {
+  font-size: 64px;
+  font-weight: 900;
+  margin-bottom: 10px;
+  background: linear-gradient(90deg, #ff4444, #ff8844);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+.start-screen .subtitle {
+  font-size: 18px;
+  color: #666;
+  margin-bottom: 40px;
+}
+
+.start-screen button {
+  background: linear-gradient(90deg, #ff4444, #ff6644);
+  border: none;
+  color: white;
+  font-size: 18px;
+  font-weight: bold;
+  padding: 16px 48px;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: transform 0.1s, box-shadow 0.1s;
+}
+
+.start-screen button:hover {
+  transform: scale(1.05);
+  box-shadow: 0 0 30px rgba(255, 68, 68, 0.4);
+}
+
+.start-screen .controls-info {
+  margin-top: 40px;
+  color: #444;
+  font-size: 14px;
+  text-align: center;
+  line-height: 1.8;
+}
+
+.weapon-selector {
+  position: absolute;
+  bottom: 100px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 8px;
+  background: var(--ui-bg);
+  border: 1px solid var(--ui-border);
+  border-radius: 8px;
+  padding: 8px;
+}
+
+.weapon-slot {
+  width: 48px;
+  height: 48px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 2px solid transparent;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 20px;
+  cursor: pointer;
+  transition: all 0.1s;
+}
+
+.weapon-slot.active {
+  border-color: var(--primary);
+  background: rgba(255, 68, 68, 0.2);
+}
+
+.weapon-slot .key {
+  position: absolute;
+  top: -8px;
+  left: -8px;
+  width: 20px;
+  height: 20px;
+  background: #333;
+  border-radius: 4px;
+  font-size: 11px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.respawn-overlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.7);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.respawn-message {
+  text-align: center;
+}
+
+.respawn-message h2 {
+  font-size: 48px;
+  color: #ff4444;
+  margin-bottom: 10px;
+}
+
+.respawn-message p {
+  font-size: 24px;
+  color: #888;
+}
