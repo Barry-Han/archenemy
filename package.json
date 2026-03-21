@@ -1,6 +1,6 @@
 {
   "name": "archenemy",
-  "version": "1.0.1",
+  "version": "0.0.2",
   "description": "Web-based multiplayer FPS game",
   "type": "module",
   "scripts": {

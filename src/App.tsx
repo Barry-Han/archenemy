@@ -3,7 +3,6 @@ import { PointerLockControls } from '@react-three/drei';
 import { Suspense, useState } from 'react';
 import { GameScene3D } from './components/GameScene3D';
 import { GameUI } from './components/GameUI';
-import { WeaponRenderer } from './components/WeaponRenderer';
 import { useGameStore, createDefaultPlayer } from './stores/game';
 import { getMap } from './game/utils/maps';
 
@@ -59,7 +58,6 @@ export default function App() {
         <PointerLockControls />
       </Canvas>
       <GameUI />
-      <WeaponRenderer />
     </div>
   );
 }

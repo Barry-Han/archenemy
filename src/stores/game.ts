@@ -66,7 +66,7 @@ const meleeWeapon: Weapon = {
   id: 'knife',
   name: 'Knife',
   type: 'melee',
-  damage: 35,
+  damage: 20,
   fireRate: 600,
   reloadTime: 0,
   maxAmmo: 0,

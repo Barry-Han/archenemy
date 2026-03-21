@@ -179,13 +179,12 @@ export function WeaponRenderer() {
       ref={containerRef}
       style={{
         position: 'fixed',
-        bottom: -50,
-        right: -50,
+        bottom: -150,
+        right: -150,
         width: '400px',
         height: '400px',
         pointerEvents: 'none',
         zIndex: 1000,
-        outline: '1px solid red',
       }}
     />
   );

@@ -1,10 +1,40 @@
-import { useRef, useEffect, useCallback } from 'react';
+import { useRef, useEffect, useCallback, useMemo } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { Sky, Stars, Html } from '@react-three/drei';
 import * as THREE from 'three';
 import { useGameStore } from '../stores/game';
 import { distance } from '../game/utils/math';
 import type { Vec3, Player } from '../types';
+
+const createGridTexture = () => {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d')!;
+  
+  ctx.fillStyle = '#cccccc';
+  ctx.fillRect(0, 0, 512, 512);
+  
+  ctx.strokeStyle = '#888888';
+  ctx.lineWidth = 2;
+  
+  for (let i = 0; i <= 8; i++) {
+    const pos = i * 64;
+    ctx.beginPath();
+    ctx.moveTo(pos, 0);
+    ctx.lineTo(pos, 512);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(0, pos);
+    ctx.lineTo(512, pos);
+    ctx.stroke();
+  }
+  
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.wrapS = THREE.RepeatWrapping;
+  texture.wrapT = THREE.RepeatWrapping;
+  return texture;
+};
 
 interface KeyState {
   forward: boolean;
@@ -37,6 +67,8 @@ export function GameScene3D() {
   const { camera, scene } = useThree();
   const { gameState, localPlayerId, updatePlayerPosition, updateAmmo, switchWeapon, shoot: storeShoot, respawnPlayer, addPlayer, updatePlayer } = useGameStore();
   
+  const gridTexture = useMemo(() => createGridTexture(), []);
+  
   const keys = useRef<KeyState>({
     forward: false,
     backward: false,
@@ -59,6 +91,8 @@ export function GameScene3D() {
   const isReloading = useRef(false);
   const isSliding = useRef(false);
   const slideTimer = useRef(0);
+  const slideCooldown = useRef(false);
+  const jumpCooldown = useRef(false);
   const isReloadingGrenade = useRef(false);
   
   const localPlayer = localPlayerId ? gameState.players.get(localPlayerId) : null;
@@ -91,15 +125,30 @@ export function GameScene3D() {
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.repeat) return;
+      
       switch (e.code) {
         case 'KeyW': keys.current.forward = true; break;
         case 'KeyS': keys.current.backward = true; break;
         case 'KeyA': keys.current.left = true; break;
         case 'KeyD': keys.current.right = true; break;
-        case 'Space': keys.current.jump = true; break;
+        case 'Space': 
+          if (!jumpCooldown.current && isGrounded.current && !isSliding.current) {
+            velocity.current.y = JUMP_FORCE;
+            isGrounded.current = false;
+            jumpCooldown.current = true;
+          }
+          break;
         case 'ShiftLeft': keys.current.sprint = true; break;
         case 'KeyC': keys.current.crouch = true; break;
-        case 'KeyQ': keys.current.slide = true; break;
+        case 'KeyQ': 
+          if (!slideCooldown.current && !isSliding.current) {
+            isSliding.current = true;
+            keys.current.slide = true;
+            slideTimer.current = 1.0;
+            slideCooldown.current = true;
+          }
+          break;
         case 'KeyR': keys.current.reload = true; break;
         case 'Digit1': localPlayerId && switchWeapon(localPlayerId, 0); break;
         case 'Digit2': localPlayerId && switchWeapon(localPlayerId, 1); break;
@@ -114,10 +163,14 @@ export function GameScene3D() {
         case 'KeyS': keys.current.backward = false; break;
         case 'KeyA': keys.current.left = false; break;
         case 'KeyD': keys.current.right = false; break;
-        case 'Space': keys.current.jump = false; break;
+        case 'Space': 
+          keys.current.jump = false; 
+          break;
         case 'ShiftLeft': keys.current.sprint = false; break;
         case 'KeyC': keys.current.crouch = false; break;
-        case 'KeyQ': keys.current.slide = false; break;
+        case 'KeyQ': 
+          keys.current.slide = false; 
+          break;
         case 'KeyR': keys.current.reload = false; break;
       }
     };
@@ -152,8 +205,13 @@ export function GameScene3D() {
   }, [localPlayerId, switchWeapon]);
 
   const shootFn = useCallback((player: Player) => {
+    console.log('shootFn called', player.weaponSlots[player.currentWeaponIndex]?.weapon?.type);
     const now = Date.now();
     const weapon = player.weaponSlots[player.currentWeaponIndex]?.weapon;
+    
+    console.log('weapon:', weapon);
+    console.log('canShoot:', canShoot.current);
+    console.log('isReloading:', isReloading.current);
     
     if (!weapon || !canShoot.current || isReloading.current) return;
     
@@ -176,6 +234,68 @@ export function GameScene3D() {
       createGrenade(position, { x: direction.x, y: direction.y + 0.2, z: direction.z }, weapon.damage, player.id);
       
       setTimeout(() => { isReloadingGrenade.current = false; }, weapon.fireRate);
+      return;
+    }
+    
+    if (weapon.type === 'melee') {
+      console.log('Melee attack triggered', { dummy: !!dummy, isScoping: weapon.isScoping });
+      if (now - lastShootTime.current < weapon.fireRate) return;
+      
+      lastShootTime.current = now;
+      canShoot.current = false;
+      setTimeout(() => { canShoot.current = true; }, weapon.fireRate);
+      
+      const position: Vec3 = {
+        x: camera.position.x,
+        y: camera.position.y,
+        z: camera.position.z,
+      };
+      
+      console.log('Camera position:', position);
+      console.log('Dummy position:', dummy?.position);
+      
+      if (dummy) {
+        const dummyDir = {
+          x: dummy.position.x - position.x,
+          y: dummy.position.y - position.y,
+          z: dummy.position.z - position.z,
+        };
+        const dummyDist = Math.sqrt(dummyDir.x ** 2 + dummyDir.y ** 2 + dummyDir.z ** 2);
+        console.log('Dummy distance:', dummyDist);
+        
+        if (dummyDist < 5) {
+          let damage = weapon.damage;
+          
+          if (weapon.isScoping) {
+            const direction = new THREE.Vector3(0, 0, -1);
+            direction.applyQuaternion(camera.quaternion);
+            const dotProduct = direction.x * (dummyDir.x / dummyDist) + 
+                              direction.y * (dummyDir.y / dummyDist) + 
+                              direction.z * (dummyDir.z / dummyDist);
+            if (dotProduct > 0.9) {
+              damage = 100;
+            }
+          }
+          
+          const newHealth = Math.max(0, dummy.health - damage);
+          updatePlayer(DUMMY_ID, { health: newHealth });
+          
+          if (newHealth <= 0) {
+            setTimeout(() => {
+              updatePlayer(DUMMY_ID, { 
+                health: 100,
+                position: { x: (Math.random() - 0.5) * 8, y: 3.5, z: (Math.random() - 0.5) * 8 },
+              });
+            }, 1000);
+          }
+          
+          const hitMarker = document.querySelector('.hit-marker') as HTMLElement;
+          if (hitMarker) {
+            hitMarker.classList.add('active');
+            setTimeout(() => hitMarker.classList.remove('active'), 150);
+          }
+        }
+      }
       return;
     }
     
@@ -211,7 +331,7 @@ export function GameScene3D() {
     storeShoot(player.id, position, { x: direction.x, y: direction.y, z: direction.z });
     
     createBullet(position, { x: direction.x, y: direction.y, z: direction.z }, weapon.damage, player.id);
-  }, [camera, storeShoot, updateAmmo]);
+  }, [camera, storeShoot, updateAmmo, dummy]);
 
   const reloadFn = useCallback((player: Player) => {
     const weapon = player.weaponSlots[player.currentWeaponIndex]?.weapon;
@@ -241,18 +361,18 @@ export function GameScene3D() {
     }, weapon.reloadTime);
   }, [updateAmmo]);
 
-  const checkCollisions = useCallback((position: Vec3, map: typeof currentMap): boolean => {
+  const checkCollisions = useCallback((position: Vec3, map: typeof currentMap, margin: number = PLAYER_RADIUS): boolean => {
     if (!map) return false;
     
     for (const obj of map.coverObjects) {
       const halfSize = { x: obj.size.x / 2, y: obj.size.y / 2, z: obj.size.z / 2 };
       if (
-        position.x > obj.position.x - halfSize.x - PLAYER_RADIUS &&
-        position.x < obj.position.x + halfSize.x + PLAYER_RADIUS &&
+        position.x > obj.position.x - halfSize.x - margin &&
+        position.x < obj.position.x + halfSize.x + margin &&
         position.y > obj.position.y - halfSize.y &&
-        position.y < obj.position.y + halfSize.y + PLAYER_HEIGHT &&
-        position.z > obj.position.z - halfSize.z - PLAYER_RADIUS &&
-        position.z < obj.position.z + halfSize.z + PLAYER_RADIUS
+        position.y < obj.position.y + halfSize.y + margin &&
+        position.z > obj.position.z - halfSize.z - margin &&
+        position.z < obj.position.z + halfSize.z + margin
       ) {
         return true;
       }
@@ -330,24 +450,13 @@ export function GameScene3D() {
     }
     persCamera.updateProjectionMatrix();
 
-    const wantsToSlide = keys.current.slide && (keys.current.forward || keys.current.sprint) && isGrounded.current;
-    
-    if (wantsToSlide && slideTimer.current === 0) {
-      isSliding.current = true;
-      slideTimer.current = 1.0;
-    }
-    
     if (isSliding.current) {
       slideTimer.current -= delta;
       if (slideTimer.current <= 0) {
         isSliding.current = false;
         slideTimer.current = 0;
+        slideCooldown.current = false;
       }
-    }
-    
-    if (!wantsToSlide && isSliding.current) {
-      isSliding.current = false;
-      slideTimer.current = 0;
     }
     
     const speed = isSliding.current ? SLIDE_SPEED : (keys.current.sprint ? SPRINT_SPEED : (keys.current.crouch ? CROUCH_SPEED : WALK_SPEED));
@@ -374,12 +483,6 @@ export function GameScene3D() {
     
     velocity.current.x = moveX;
     velocity.current.z = moveZ;
-    
-    if (keys.current.jump && isGrounded.current && !isSliding.current) {
-      velocity.current.y = JUMP_FORCE;
-      isGrounded.current = false;
-    }
-    
     velocity.current.y -= GRAVITY * delta;
     
     let newX = localPlayer.position.x + velocity.current.x * delta;
@@ -404,6 +507,7 @@ export function GameScene3D() {
           newY = platformTop + PLAYER_HEIGHT;
           velocity.current.y = 0;
           isGrounded.current = true;
+          jumpCooldown.current = false;
           onPlatform = true;
         } else if (newY < obj.position.y + halfSize.y + PLAYER_HEIGHT && newY > obj.position.y - halfSize.y) {
           newY = localPlayer.position.y;
@@ -416,6 +520,7 @@ export function GameScene3D() {
       newY = height;
       velocity.current.y = 0;
       isGrounded.current = true;
+      jumpCooldown.current = false;
     } else if (!onPlatform && !isFalling && newY > height + 0.5) {
       isGrounded.current = false;
     }
@@ -453,7 +558,7 @@ export function GameScene3D() {
         continue;
       }
       
-      if (checkCollisions(bulletPos, currentMap)) {
+      if (checkCollisions(bulletPos, currentMap, 0.1)) {
         scene.remove(bullet.mesh);
         bullets.current.splice(i, 1);
         continue;
@@ -540,14 +645,31 @@ export function GameScene3D() {
         <meshStandardMaterial color="#0d0d0d" />
       </mesh>
       
-      <gridHelper args={[200, 50, 0x666666, 0x333333]} position={[0, 0.01, 0]} />
+      <gridHelper args={[200, 100, 0x666666, 0x333333]} position={[0, 0.01, 0]} />
       
-      {currentMap?.coverObjects.map((obj, i) => (
-        <mesh key={i} position={[obj.position.x, obj.position.y, obj.position.z]} castShadow receiveShadow>
-          <boxGeometry args={[obj.size.x, obj.size.y, obj.size.z]} />
-          <meshStandardMaterial color="#e0e0e0" metalness={0.1} roughness={0.8} />
-        </mesh>
-      ))}
+      {currentMap?.coverObjects.map((obj, i) => {
+        const tex = gridTexture.clone();
+        tex.repeat.set(obj.size.x / 16, obj.size.z / 16);
+        const offsetX = ((obj.position.x - obj.size.x / 2) % 4 + 4) % 4 / 4;
+        const offsetZ = ((obj.position.z - obj.size.z / 2) % 4 + 4) % 4 / 4;
+        tex.offset.set(offsetX, offsetZ);
+        
+        const texSide = gridTexture.clone();
+        texSide.repeat.set(obj.size.x / 16, obj.size.y / 16);
+        texSide.offset.set(offsetX, 0);
+        
+        return (
+          <mesh key={i} position={[obj.position.x, obj.position.y, obj.position.z]} castShadow receiveShadow>
+            <boxGeometry args={[obj.size.x, obj.size.y, obj.size.z]} />
+            <meshStandardMaterial map={tex} color="#cccccc" metalness={0.1} roughness={0.8} />
+            <meshStandardMaterial map={texSide} color="#cccccc" metalness={0.1} roughness={0.8} />
+            <meshStandardMaterial map={texSide} color="#cccccc" metalness={0.1} roughness={0.8} />
+            <meshStandardMaterial map={texSide} color="#cccccc" metalness={0.1} roughness={0.8} />
+            <meshStandardMaterial map={tex} color="#cccccc" metalness={0.1} roughness={0.8} />
+            <meshStandardMaterial map={tex} color="#cccccc" metalness={0.1} roughness={0.8} />
+          </mesh>
+        );
+      })}
       
       {dummy && (
         <group position={[dummy.position.x, dummy.position.y, dummy.position.z]}>
